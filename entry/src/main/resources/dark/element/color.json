@@ -1,0 +1,16 @@
+{
+  "color": [
+    { "name": "start_window_background", "value": "#000000" },
+    { "name": "color_primary", "value": "#60A5FA" },
+    { "name": "color_bg", "value": "#121417" },
+    { "name": "color_card", "value": "#1E2126" },
+    { "name": "color_text_primary", "value": "#E8EAED" },
+    { "name": "color_text_secondary", "value": "#9AA0A6" },
+    { "name": "color_text_hint", "value": "#6E7379" },
+    { "name": "color_danger", "value": "#F87171" },
+    { "name": "color_success", "value": "#34D399" },
+    { "name": "color_divider", "value": "#2C3036" },
+    { "name": "color_scan_mask", "value": "#66000000" },
+    { "name": "color_tag_bg", "value": "#1F2A44" }
+  ]
+}
