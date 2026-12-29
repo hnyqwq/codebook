@@ -17,7 +17,7 @@ export class Constants {
   static readonly ALBUM_PICKER_HEIGHT_VP: number = 300;
 
   // 页面顶部除状态栏外的标题栏预留高度（vp）
-  static readonly TITLE_BAR_CLEARANCE_VP: number = 64;
+  static readonly TITLE_BAR_CLEARANCE_VP: number = 52;
 
   // 页面底部为悬浮 Tab 栏预留的净空高度（vp）
   static readonly TAB_BAR_CLEARANCE_VP: number = 96;

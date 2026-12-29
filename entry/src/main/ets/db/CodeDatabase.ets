@@ -79,6 +79,25 @@ export class CodeDatabase {
     return store.insert('codes', bucket);
   }
 
+  /** 批量插入：单次事务完成，避免逐条 await 期间被高频扫码回调拖垮 UI */
+  static async insertCodes(records: CodeRecord[]): Promise<number> {
+    if (records.length === 0) {
+      return 0;
+    }
+    const store = CodeDatabase.getStore();
+    const buckets: relationalStore.ValuesBucket[] = [];
+    for (let i = 0; i < records.length; i++) {
+      buckets.push({
+        'code': records[i].code,
+        'type': records[i].type,
+        'tags': records[i].tags,
+        'timestamp': records[i].timestamp,
+        'note': records[i].note
+      });
+    }
+    return store.batchInsert('codes', buckets);
+  }
+
   static async getAllCodes(): Promise<CodeRecord[]> {
     const store = CodeDatabase.getStore();
     const predicates = new relationalStore.RdbPredicates('codes');

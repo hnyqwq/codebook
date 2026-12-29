@@ -36,6 +36,8 @@
     { "name": "doc_scan_desc", "value": "点击开始扫描文档或表格，完成后自动保存到本地索引" },
     { "name": "scan_start_gate", "value": "开始扫码" },
     { "name": "scan_start_gate_desc", "value": "首次使用时将申请相机权限" },
+    { "name": "scan_single_safe", "value": "使用安全扫码控件" },
+    { "name": "scan_single_custom", "value": "使用自定义控件" },
     { "name": "scan_failed", "value": "扫码启动失败" },
     { "name": "album_no_result", "value": "未在图片中识别到码" },
     { "name": "album_pick_failed", "value": "选择图片失败" },

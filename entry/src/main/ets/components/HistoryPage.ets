@@ -15,6 +15,7 @@ export struct HistoryPage {
   @State records: CodeRecord[] = [];
   @State keyword: string = '';
   @State editing: CodeRecord | null = null;
+  @State showDetail: boolean = false;
   @State editTags: string = '';
   @State editNote: string = '';
   @StorageProp('topRectHeightPx') topRectPx: number = 0;
@@ -108,6 +109,7 @@ export struct HistoryPage {
       record.note = this.editNote;
       await CodeDatabase.updateCode(record);
       this.editing = null;
+      this.showDetail = false;
       this.reload();
     } catch (err) {
       // ignore
@@ -119,6 +121,7 @@ export struct HistoryPage {
       await CodeDatabase.deleteCode(record.id);
       this.showToast($r('app.string.hist_deleted'));
       this.editing = null;
+      this.showDetail = false;
       this.reload();
     } catch (err) {
       // ignore
@@ -135,6 +138,7 @@ export struct HistoryPage {
           .fontSize(14)
           .borderRadius(20)
           .backgroundColor($r('app.color.color_card'))
+          .border({ width: 1, color: $r('app.color.color_divider') })
           .margin({ top: 8, bottom: 8 })
           .onChange((value: string) => {
             this.keyword = value;
@@ -210,6 +214,7 @@ export struct HistoryPage {
                   this.editing = record;
                   this.editTags = record.tags;
                   this.editNote = record.note;
+                  this.showDetail = true;
                 })
                 .bindContextMenu(this.recordMenu(record), ResponseType.LongPress)
               }
@@ -225,91 +230,84 @@ export struct HistoryPage {
       .padding({ top: px2vp(this.topRectPx) + Constants.TITLE_BAR_CLEARANCE_VP,
         bottom: Constants.TAB_BAR_CLEARANCE_VP })
 
-      if (this.editing !== null) {
-        // 详情半模态（自绘）
-        Column() {
-          Blank()
-          Column() {
-            Text(this.getStringRes($r('app.string.hist_detail')))
-              .fontSize(16)
-              .fontWeight(FontWeight.Bold)
-              .fontColor($r('app.color.color_text_primary'))
-              .margin({ bottom: 12 })
-
-            Text(this.editing.code)
-              .fontSize(14)
-              .fontColor($r('app.color.color_text_primary'))
-              .width('100%')
-              .padding(10)
-              .borderRadius(8)
-              .backgroundColor($r('app.color.color_tag_bg'))
-              .copyOption(CopyOptions.InApp)
-              .margin({ bottom: 8 })
-
-            Text(this.getStringRes($r('app.string.hist_type')) + ': ' + this.editing.type +
-              '  ' + this.getStringRes($r('app.string.hist_time')) + ': ' +
-              this.formatTime(this.editing.timestamp))
-              .fontSize(12)
-              .fontColor($r('app.color.color_text_hint'))
-              .margin({ bottom: 12 })
-
-            TextInput({ placeholder: this.getStringRes($r('app.string.hist_tags_hint')), text: this.editTags })
-              .fontSize(13)
-              .height(40)
-              .margin({ bottom: 8 })
-              .onChange((value: string) => {
-                this.editTags = value;
-              })
-
-            TextInput({ placeholder: this.getStringRes($r('app.string.hist_note_hint')), text: this.editNote })
-              .fontSize(13)
-              .height(40)
-              .margin({ bottom: 12 })
-              .onChange((value: string) => {
-                this.editNote = value;
-              })
-
-            Row() {
-              Button(this.getStringRes($r('app.string.hist_delete')))
-                .fontSize(13)
-                .backgroundColor($r('app.color.color_danger'))
-                .fontColor('#FFFFFF')
-                .layoutWeight(1)
-                .margin({ right: 8 })
-                .onClick(() => {
-                  this.deleteRecord(this.editing!);
-                })
-              Button(this.getStringRes($r('app.string.hist_save_tags')))
-                .fontSize(13)
-                .backgroundColor($r('app.color.color_primary'))
-                .fontColor('#FFFFFF')
-                .layoutWeight(1)
-                .onClick(() => {
-                  this.saveEdit();
-                })
-            }
-            .width('100%')
-          }
-          .width('100%')
-          .padding(16)
-          .borderRadius({ topLeft: 20, topRight: 20 })
-          .backgroundColor($r('app.color.color_card'))
-          .onClick(() => {
-            // 点击面板内容不关闭弹层（事件在子组件消费，不会冒泡到遮罩）
-          })
-        }
-        .width('100%')
-        .height('100%')
-        .onClick((event: ClickEvent) => {
-          // 点击遮罩关闭
-          if (event !== null) {
-            this.editing = null;
-          }
-        })
-      }
     }
     .width('100%')
     .height('100%')
+    .bindSheet($$this.showDetail, this.detailSheet(), {
+      preferType: SheetType.BOTTOM,
+      height: SheetSize.FIT_CONTENT,
+      onDisappear: () => {
+        this.editing = null;
+      }
+    })
+  }
+
+  /** 详情半模态：自适应高度（SheetSize.FIT_CONTENT） */
+  @Builder
+  detailSheet() {
+    Column() {
+      Text(this.getStringRes($r('app.string.hist_detail')))
+        .fontSize(16)
+        .fontWeight(FontWeight.Bold)
+        .fontColor($r('app.color.color_text_primary'))
+        .margin({ bottom: 12 })
+
+      Text(this.editing?.code ?? '')
+        .fontSize(14)
+        .fontColor($r('app.color.color_text_primary'))
+        .width('100%')
+        .padding(10)
+        .borderRadius(8)
+        .backgroundColor($r('app.color.color_tag_bg'))
+        .copyOption(CopyOptions.InApp)
+        .margin({ bottom: 8 })
+
+      Text(this.getStringRes($r('app.string.hist_type')) + ': ' + (this.editing?.type ?? '') +
+        '  ' + this.getStringRes($r('app.string.hist_time')) + ': ' +
+        (this.editing !== null ? this.formatTime(this.editing.timestamp) : ''))
+        .fontSize(12)
+        .fontColor($r('app.color.color_text_hint'))
+        .margin({ bottom: 12 })
+
+      TextInput({ placeholder: this.getStringRes($r('app.string.hist_tags_hint')), text: this.editTags })
+        .fontSize(13)
+        .height(40)
+        .margin({ bottom: 8 })
+        .onChange((value: string) => {
+          this.editTags = value;
+        })
+
+      TextInput({ placeholder: this.getStringRes($r('app.string.hist_note_hint')), text: this.editNote })
+        .fontSize(13)
+        .height(40)
+        .margin({ bottom: 12 })
+        .onChange((value: string) => {
+          this.editNote = value;
+        })
+
+      Row() {
+        Button(this.getStringRes($r('app.string.hist_delete')))
+          .fontSize(13)
+          .backgroundColor($r('app.color.color_danger'))
+          .fontColor('#FFFFFF')
+          .layoutWeight(1)
+          .margin({ right: 8 })
+          .onClick(() => {
+            this.deleteRecord(this.editing!);
+          })
+        Button(this.getStringRes($r('app.string.hist_save_tags')))
+          .fontSize(13)
+          .backgroundColor($r('app.color.color_primary'))
+          .fontColor('#FFFFFF')
+          .layoutWeight(1)
+          .onClick(() => {
+            this.saveEdit();
+          })
+      }
+      .width('100%')
+    }
+    .width('100%')
+    .padding(16)
   }
 
   @Builder

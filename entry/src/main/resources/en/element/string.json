@@ -36,6 +36,8 @@
     { "name": "doc_scan_desc", "value": "Tap to scan documents or sheets; results are saved to the local index" },
     { "name": "scan_start_gate", "value": "Start scanning" },
     { "name": "scan_start_gate_desc", "value": "Camera permission will be requested on first use" },
+    { "name": "scan_single_safe", "value": "Use the safe scan control" },
+    { "name": "scan_single_custom", "value": "Use the custom control" },
     { "name": "scan_failed", "value": "Failed to start scanning" },
     { "name": "album_no_result", "value": "No code found in the image" },
     { "name": "album_pick_failed", "value": "Failed to pick image" },

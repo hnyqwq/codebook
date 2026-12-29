@@ -24,6 +24,10 @@ export struct ScanPage {
   @State scanStatus: string = '';
   @State cameraReady: boolean = false;
   @State showAlbumPicker: boolean = false;
+  @State surfaceOn: boolean = true;
+  @State importing: boolean = false;
+  @State customScanActive: boolean = false;
+  @State previewWidthVp: number = Constants.CAMERA_WIDTH_VP;
   @State pickerController: PickerController = new PickerController();
   private pickerOptions: PickerOptions = new PickerOptions();
   private xComponentController: XComponentController = new XComponentController();
@@ -54,19 +58,28 @@ export struct ScanPage {
         this.scheduleCameraRecovery();
         return;
       }
-      if (data && data.length > 0) {
-        this.handleResults(data);
-      }
-      if (this.modeContinuous && this.permissionGranted && !this.stopped && this.cameraStarted) {
-        // 连续扫码：下一帧必须由 rescan 触发，且只能在 start 的 Callback 中调用
-        try {
-          customScan.rescan();
-        } catch (e) {
-          this.cameraStarted = false;
+      try {
+        if (data && data.length > 0) {
+          this.handleResults(data);
         }
-      } else if (!this.modeContinuous && this.cameraStarted) {
-        this.stopCamera().catch(() => {
-        });
+      } catch (e) {
+        // 结果处理异常（如设置读取失败）不允许中断取流，否则预览会卡死
+      } finally {
+        if (this.modeContinuous && this.permissionGranted && !this.stopped && this.cameraStarted) {
+          // 连续扫码：下一帧必须由 rescan 触发，且只能在 start 的 Callback 中调用
+          try {
+            customScan.rescan();
+          } catch (e) {
+            this.cameraStarted = false;
+            this.scheduleCameraRecovery();
+          }
+        } else if (!this.modeContinuous && this.cameraStarted) {
+          // 单次扫码：识别到一个立即停流并回到选项视图
+          this.surfaceOn = false;
+          this.customScanActive = false;
+          this.stopCamera().catch(() => {
+          });
+        }
       }
     };
 
@@ -88,7 +101,8 @@ export struct ScanPage {
     if (event === 1) {
       this.stopCamera().catch(() => {
       });
-    } else if (this.currentTabIndex === 0 && this.permissionGranted && !this.cameraStarted) {
+    } else if (this.currentTabIndex === 0 && this.permissionGranted && !this.cameraStarted
+      && (this.modeContinuous || this.customScanActive)) {
       this.startCamera();
     }
   }
@@ -96,7 +110,7 @@ export struct ScanPage {
   onTabChanged(index: number): void {
     // 页面隐藏时停止相机，回来自动恢复
     if (index === 0) {
-      if (this.permissionGranted && !this.cameraStarted) {
+      if (this.permissionGranted && !this.cameraStarted && (this.modeContinuous || this.customScanActive)) {
         this.startCamera();
       }
     } else {
@@ -150,7 +164,8 @@ export struct ScanPage {
     this.cameraRetryCount++;
     this.cameraRetryTimer = setTimeout(() => {
       this.cameraRetryTimer = -1;
-      if (this.currentTabIndex === 0 && this.permissionGranted && !this.cameraStarted && !this.stopped) {
+      if (this.currentTabIndex === 0 && this.permissionGranted && !this.cameraStarted && !this.stopped
+        && (this.modeContinuous || this.customScanActive)) {
         this.startCamera();
       }
     }, 2000);
@@ -170,7 +185,7 @@ export struct ScanPage {
       return;
     }
     const viewControl: customScan.ViewControl = {
-      width: Constants.CAMERA_WIDTH_VP,
+      width: Math.round(this.previewWidthVp),
       height: Constants.CAMERA_HEIGHT_VP,
       surfaceId: ''
     };
@@ -324,25 +339,62 @@ export struct ScanPage {
     });
   }
 
+  /** 单次模式选项一：Scan Kit 默认界面扫码（系统安全扫码 UI，应用侧无需相机权限） */
+  private startSafeScan(): void {
+    const context = AppStorage.get<common.UIAbilityContext>('context');
+    if (context === undefined) {
+      return;
+    }
+    const options = this.buildScanOptions();
+    scanBarcode.startScanForResult(context, options)
+      .then((result: scanBarcode.ScanResult) => {
+        const value = result.originalValue;
+        if (value !== undefined && value !== null && value.length > 0) {
+          this.mergePending(value, ScanPage.typeToString(result.scanType));
+          this.pendingItems = this.pendingItems.slice();
+          Feedback.onScanResult();
+        } else {
+          this.scanStatus = this.getString($r('app.string.album_no_result'));
+        }
+      })
+      .catch(() => {
+        // 用户取消或系统扫码失败：静默返回
+      });
+  }
+
+  /** 单次模式选项二：挂载自定义相机控件（customScan） */
+  private startCustomSingleScan(): void {
+    if (!this.permissionAsked) {
+      this.requestPermission();
+      return;
+    }
+    this.customScanActive = true;
+    this.surfaceOn = true;
+  }
+
   private toggleAlbumPicker(): void {
     this.showAlbumPicker = !this.showAlbumPicker;
   }
 
   private async confirmImport(): Promise<void> {
-    if (this.pendingItems.length === 0) {
+    if (this.importing || this.pendingItems.length === 0) {
       return;
     }
-    const now = Date.now();
+    this.importing = true;
+    const records: CodeRecord[] = [];
+    for (let i = 0; i < this.pendingItems.length; i++) {
+      const item = this.pendingItems[i];
+      records.push(new CodeRecord(item.code, item.type, '', Date.now(), ''));
+    }
     try {
-      for (let i = 0; i < this.pendingItems.length; i++) {
-        const item = this.pendingItems[i];
-        await CodeDatabase.insertCode(new CodeRecord(item.code, item.type, '', now, ''));
-      }
+      await CodeDatabase.insertCodes(records);
       this.pendingItems = [];
       this.deduper.reset();
       this.scanStatus = this.getString($r('app.string.scan_saved_toast'));
     } catch (err) {
       this.scanStatus = 'DB error';
+    } finally {
+      this.importing = false;
     }
   }
 
@@ -354,13 +406,15 @@ export struct ScanPage {
     return context.resourceManager.getStringSync(res.id);
   }
 
-  /** 顶部安全边距：状态栏实际高度（px→vp） + 标题栏预留高度 */
+  /** 顶部安全边距：状态栏实际高度（px→vp）。Scroll 的 padding 会与标题栏预留叠加，
+   *  这里不再加 TITLE_BAR_CLEARANCE_VP，避免顶部出现双份留白 */
   private topClearance(): Length {
-    return px2vp(this.topRectPx) + Constants.TITLE_BAR_CLEARANCE_VP;
+    return px2vp(this.topRectPx);
   }
 
   build() {
-    Column() {
+    Scroll(this.scroller) {
+      Column() {
       // 模式切换（分段按钮） + 相册
       Row() {
         CapsuleSegmentButtonV2({
@@ -368,7 +422,20 @@ export struct ScanPage {
           selectedIndex: this.modeContinuous ? 1 : 0,
           backgroundSystemMaterial: new uiMaterial.ImmersiveMaterial(),
           $selectedIndex: (index: number) => {
-            this.modeContinuous = index === 1;
+            const toContinuous = index === 1;
+            if (toContinuous && !this.modeContinuous) {
+              // 切回连续：重新挂载 surface，onLoad 后自动启动相机
+              this.customScanActive = true;
+              this.surfaceOn = true;
+            }
+            if (!toContinuous && this.modeContinuous) {
+              // 切到单次：停流并回到选项视图
+              this.customScanActive = false;
+              this.surfaceOn = false;
+              this.stopCamera().catch(() => {
+              });
+            }
+            this.modeContinuous = toContinuous;
           }
         })
         Button(this.getString($r('app.string.scan_album')))
@@ -405,26 +472,73 @@ export struct ScanPage {
       // 相机预览（未授权时显示权限覆盖层，点击覆盖层才申请相机权限）
       Stack({ alignContent: Alignment.Center }) {
         if (this.permissionGranted) {
-          XComponent({
-            id: 'scanCamera',
-            type: XComponentType.SURFACE,
-            controller: this.xComponentController
-          })
-            .onLoad(() => {
-              if (this.permissionGranted && !this.cameraStarted) {
-                this.startCamera();
-              }
-            })
-            .onDestroy(() => {
-              this.stopCamera().catch(() => {
-              });
-            })
+          if (!this.modeContinuous && !this.customScanActive) {
+            // 单次模式：两种扫码方式，上下排列
+            Column() {
+              Button(this.getString($r('app.string.scan_single_safe')))
+                .width('80%')
+                .fontSize(15)
+                .height(40)
+                .margin({ bottom: 12 })
+                .backgroundColor($r('app.color.color_primary'))
+                .fontColor('#FFFFFF')
+                .onClick(() => {
+                  this.startSafeScan();
+                })
+              Button(this.getString($r('app.string.scan_single_custom')))
+                .width('80%')
+                .fontSize(15)
+                .height(40)
+                .backgroundColor($r('app.color.color_tag_bg'))
+                .fontColor($r('app.color.color_primary'))
+                .onClick(() => {
+                  this.startCustomSingleScan();
+                })
+            }
             .width('100%')
-            .height(Constants.CAMERA_HEIGHT_VP)
-          if (!this.cameraReady) {
-            Text(this.getString($r('app.string.scan_starting')))
-              .fontSize(13)
-              .fontColor('#FFFFFF')
+            .justifyContent(FlexAlign.Center)
+          } else if (this.surfaceOn) {
+            XComponent({
+              id: 'scanCamera',
+              type: XComponentType.SURFACE,
+              controller: this.xComponentController
+            })
+              .onLoad(() => {
+                if (this.permissionGranted && !this.cameraStarted) {
+                  this.startCamera();
+                }
+              })
+              .onDestroy(() => {
+                this.stopCamera().catch(() => {
+                });
+              })
+              .onAreaChange((_old: Area, newArea: Area) => {
+                // 实测组件宽度（vp），保证 ViewControl 与 XComponent 尺寸一致
+                this.previewWidthVp = Number(newArea.width);
+              })
+              .width('100%')
+              .height(Constants.CAMERA_HEIGHT_VP)
+            if (!this.cameraReady) {
+              Text(this.getString($r('app.string.scan_starting')))
+                .fontSize(13)
+                .fontColor('#FFFFFF')
+            }
+          } else {
+            // 自定义单次扫码待重启：黑屏占位，点击重新挂载 surface 再次扫码
+            Column() {
+              Button(this.getString($r('app.string.scan_start_gate')))
+                .fontSize(15)
+                .height(40)
+                .padding({ left: 28, right: 28 })
+                .backgroundColor('#FFFFFF')
+                .fontColor('#000000')
+                .onClick(() => {
+                  this.customScanActive = true;
+                  this.surfaceOn = true;
+                })
+            }
+            .width('100%')
+            .justifyContent(FlexAlign.Center)
           }
         } else {
           Column() {
@@ -488,8 +602,8 @@ export struct ScanPage {
           .backgroundColor($r('app.color.color_primary'))
           .fontColor('#FFFFFF')
           .borderRadius(16)
-          .enabled(this.pendingItems.length > 0)
-          .opacity(this.pendingItems.length > 0 ? 1 : 0.4)
+          .enabled(this.pendingItems.length > 0 && !this.importing)
+          .opacity(this.pendingItems.length > 0 && !this.importing ? 1 : 0.4)
           .onClick(() => {
             this.confirmImport();
           })
@@ -503,51 +617,52 @@ export struct ScanPage {
           .fontColor($r('app.color.color_text_hint'))
           .padding(16)
       } else {
-        List({ scroller: this.scroller }) {
+        Column() {
           ForEach(this.pendingItems, (item: PendingCode, index: number) => {
-            ListItem() {
-              Row() {
-                Column() {
-                  Text(item.code)
-                    .fontSize(14)
-                    .fontColor($r('app.color.color_text_primary'))
-                    .maxLines(2)
-                    .textOverflow({ overflow: TextOverflow.Ellipsis })
-                  Text(item.type)
-                    .fontSize(11)
-                    .fontColor($r('app.color.color_text_hint'))
-                    .margin({ top: 2 })
-                }
-                .alignItems(HorizontalAlign.Start)
-                .layoutWeight(1)
-
-                Text('x' + item.count.toString())
+            Row() {
+              Column() {
+                Text(item.code)
                   .fontSize(14)
-                  .fontWeight(FontWeight.Bold)
-                  .fontColor($r('app.color.color_primary'))
-                Text('✕')
-                  .fontSize(14)
+                  .fontColor($r('app.color.color_text_primary'))
+                  .maxLines(2)
+                  .textOverflow({ overflow: TextOverflow.Ellipsis })
+                Text(item.type)
+                  .fontSize(11)
                   .fontColor($r('app.color.color_text_hint'))
-                  .margin({ left: 12 })
-                  .onClick(() => {
-                    this.pendingItems.splice(index, 1);
-                    this.pendingItems = this.pendingItems.slice();
-                  })
+                  .margin({ top: 2 })
               }
-              .width('100%')
-              .padding(12)
+              .alignItems(HorizontalAlign.Start)
+              .layoutWeight(1)
+
+              Text('x' + item.count.toString())
+                .fontSize(14)
+                .fontWeight(FontWeight.Bold)
+                .fontColor($r('app.color.color_primary'))
+              Text('✕')
+                .fontSize(14)
+                .fontColor($r('app.color.color_text_hint'))
+                .margin({ left: 12 })
+                .onClick(() => {
+                  this.pendingItems.splice(index, 1);
+                  this.pendingItems = this.pendingItems.slice();
+                })
             }
+            .width('100%')
+            .padding(12)
           }, (item: PendingCode, index: number) => item.code + '_' + index)
         }
         .width('92%')
-        .layoutWeight(1)
         .borderRadius(12)
         .backgroundColor($r('app.color.color_card'))
         .margin({ bottom: 12 })
       }
+      }
+      .width('100%')
+      .padding({ left: 0, right: 0, bottom: Constants.TAB_BAR_CLEARANCE_VP })
     }
+    .scrollBar(BarState.Off)
     .width('100%')
     .height('100%')
-    .padding({ top: this.topClearance(), bottom: Constants.TAB_BAR_CLEARANCE_VP })
+    .padding({ top: this.topClearance() })
   }
 }
