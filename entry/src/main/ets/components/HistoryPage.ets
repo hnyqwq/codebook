@@ -1,5 +1,4 @@
 import { common } from '@kit.AbilityKit';
-import { CapsuleSegmentButtonV2, SegmentButtonV2Items, uiMaterial } from '@kit.ArkUI';
 import { pasteboard } from '@kit.BasicServicesKit';
 import { CodeRecord } from '../model/CodeRecord';
 import { CodeDatabase } from '../db/CodeDatabase';
@@ -16,16 +15,12 @@ export struct HistoryPage {
   @State keyword: string = '';
   @State editing: CodeRecord | null = null;
   @State showDetail: boolean = false;
+  @State selectedIds: number[] = [];
   @State editTags: string = '';
   @State editNote: string = '';
   @StorageProp('topRectHeightPx') topRectPx: number = 0;
   @StorageProp('currentTabIndex') @Watch('onTabChanged') currentTabIndex: number = -1;
   scroller: Scroller = new Scroller();
-  @State exportMode: number = 0;
-  private exportItems: SegmentButtonV2Items = new SegmentButtonV2Items([
-    { text: $r('app.string.hist_export_csv') },
-    { text: $r('app.string.hist_export_json') }
-  ]);
 
   aboutToAppear(): void {
     this.reload();
@@ -99,6 +94,33 @@ export struct HistoryPage {
     }
   }
 
+  /** 选择模式下导出：只导出勾选的记录（未选任何条目时提示） */
+  private async exportSelected(json: boolean): Promise<void> {
+    if (this.selectedIds.length === 0) {
+      this.showToast($r('app.string.hist_export_empty'));
+      return;
+    }
+    const selected: CodeRecord[] = [];
+    for (let i = 0; i < this.records.length; i++) {
+      if (this.isSelected(this.records[i].id)) {
+        selected.push(this.records[i]);
+      }
+    }
+    try {
+      let ok = false;
+      if (json) {
+        ok = await ExportHelper.exportJson(selected);
+      } else {
+        ok = await ExportHelper.exportCsv(selected);
+      }
+      if (!ok) {
+        this.showToast($r('app.string.hist_export_fail'));
+      }
+    } catch (err) {
+      this.showToast($r('app.string.hist_export_fail'));
+    }
+  }
+
   private async saveEdit(): Promise<void> {
     const record = this.editing;
     if (record === null) {
@@ -128,6 +150,96 @@ export struct HistoryPage {
     }
   }
 
+  private isSelected(id: number): boolean {
+    return this.selectedIds.indexOf(id) >= 0;
+  }
+
+  private toggleSelect(id: number): void {
+    const idx = this.selectedIds.indexOf(id);
+    if (idx >= 0) {
+      const next = this.selectedIds.slice();
+      next.splice(idx, 1);
+      this.selectedIds = next;
+    } else {
+      this.selectedIds = this.selectedIds.concat([id]);
+    }
+  }
+
+  private isAllSelected(): boolean {
+    return this.records.length > 0 && this.selectedIds.length === this.records.length;
+  }
+
+  private toggleSelectAll(selected: boolean): void {
+    if (selected) {
+      const ids: number[] = [];
+      for (let i = 0; i < this.records.length; i++) {
+        ids.push(this.records[i].id);
+      }
+      this.selectedIds = ids;
+    } else {
+      this.selectedIds = [];
+    }
+  }
+
+  /** 清除前弹系统确认框，避免误删不可恢复 */
+  private confirmClearSelected(): void {
+    try {
+      this.getUIContext().showAlertDialog({
+        title: this.getStringRes($r('app.string.hist_clear_confirm_title')),
+        message: this.getStringRes($r('app.string.hist_clear_confirm')),
+        primaryButton: {
+          value: this.getStringRes($r('app.string.hist_cancel')),
+          action: () => {
+          }
+        },
+        secondaryButton: {
+          value: this.getStringRes($r('app.string.hist_clear_selected')),
+          action: () => {
+            this.clearSelected();
+          }
+        }
+      });
+    } catch (err) {
+      this.clearSelected();
+    }
+  }
+
+  private async clearSelected(): Promise<void> {
+    if (this.selectedIds.length === 0) {
+      return;
+    }
+    const ids = this.selectedIds.slice();
+    let failed = 0;
+    for (let i = 0; i < ids.length; i++) {
+      try {
+        await CodeDatabase.deleteCode(ids[i]);
+      } catch (err) {
+        failed++;
+      }
+    }
+    if (failed === 0) {
+      this.showToastFmt($r('app.string.hist_cleared'), ids.length);
+    } else {
+      this.showToast($r('app.string.hist_export_fail'));
+    }
+    this.selectedIds = [];
+    this.editing = null;
+    this.reload();
+  }
+
+  private showToastFmt(res: Resource, value: number): void {
+    const context = AppStorage.get<common.UIAbilityContext>('context');
+    if (context === undefined) {
+      return;
+    }
+    try {
+      const text = context.resourceManager.getStringSync(res, value);
+      this.getUIContext().getPromptAction().showToast({ message: text });
+    } catch (err) {
+      // ignore
+    }
+  }
+
   build() {
     Stack() {
       Column() {
@@ -145,16 +257,67 @@ export struct HistoryPage {
             this.reload();
           })
 
-        // 导出（分段按钮：CSV / JSON）
-        CapsuleSegmentButtonV2({
-          items: this.exportItems,
-          selectedIndex: this.exportMode,
-          backgroundSystemMaterial: new uiMaterial.ImmersiveMaterial(),
-          $selectedIndex: (index: number) => {
-            this.exportMode = index;
-            this.exportAs(index === 1);
-          }
-        })
+        // 全选 + 普通 CSV/JSON 导出按钮（勾选>0 时只导出所选，否则导出全部）+ 清除所选
+        Row() {
+          Checkbox({ name: 'histSelectAll', group: 'histClear' })
+            .select(this.isAllSelected())
+            .onChange((selected: boolean) => {
+              // 程序化同步 select 状态也会回调，与当前状态一致时忽略
+              if (selected !== this.isAllSelected()) {
+                this.toggleSelectAll(selected);
+              }
+            })
+          Text(this.getStringRes($r('app.string.hist_select_all')))
+            .fontSize(13)
+            .fontColor($r('app.color.color_text_secondary'))
+          Blank()
+          Button(this.getStringRes($r('app.string.hist_export_csv')))
+            .fontSize(13)
+            .height(32)
+            .padding({ left: 12, right: 12 })
+            .backgroundColor($r('app.color.color_tag_bg'))
+            .fontColor($r('app.color.color_primary'))
+            .borderRadius(16)
+            .enabled(this.selectedIds.length > 0)
+            .opacity(this.selectedIds.length > 0 ? 1 : 0.4)
+            .onClick(() => {
+              if (this.selectedIds.length > 0) {
+                this.exportSelected(false);
+              } else {
+                this.exportAs(false);
+              }
+            })
+          Button(this.getStringRes($r('app.string.hist_export_json')))
+            .fontSize(13)
+            .height(32)
+            .padding({ left: 12, right: 12 })
+            .backgroundColor($r('app.color.color_tag_bg'))
+            .fontColor($r('app.color.color_primary'))
+            .borderRadius(16)
+            .margin({ left: 6 })
+            .enabled(this.selectedIds.length > 0)
+            .opacity(this.selectedIds.length > 0 ? 1 : 0.4)
+            .onClick(() => {
+              if (this.selectedIds.length > 0) {
+                this.exportSelected(true);
+              } else {
+                this.exportAs(true);
+              }
+            })
+          Button(this.getStringRes($r('app.string.hist_clear')))
+            .fontSize(13)
+            .height(32)
+            .padding({ left: 12, right: 12 })
+            .backgroundColor($r('app.color.color_tag_bg'))
+            .fontColor($r('app.color.color_danger'))
+            .borderRadius(16)
+            .margin({ left: 6 })
+            .enabled(this.selectedIds.length > 0)
+            .opacity(this.selectedIds.length > 0 ? 1 : 0.4)
+            .onClick(() => {
+              this.confirmClearSelected();
+            })
+        }
         .width('92%')
         .margin({ bottom: 8 })
 
@@ -171,40 +334,52 @@ export struct HistoryPage {
           List({ scroller: this.scroller }) {
             ForEach(this.records, (record: CodeRecord) => {
               ListItem() {
-                Column() {
-                  Row() {
-                    Text(record.code)
-                      .fontSize(14)
-                      .fontWeight(FontWeight.Medium)
-                      .fontColor($r('app.color.color_text_primary'))
-                      .maxLines(2)
-                      .textOverflow({ overflow: TextOverflow.Ellipsis })
-                      .layoutWeight(1)
-                    Text(record.type)
-                      .fontSize(11)
-                      .fontColor($r('app.color.color_primary'))
-                      .margin({ left: 8 })
-                  }
-                  .width('100%')
-
-                  Row() {
-                    Text(this.formatTime(record.timestamp))
-                      .fontSize(11)
-                      .fontColor($r('app.color.color_text_hint'))
-                      .layoutWeight(1)
-                    if (record.tags.length > 0) {
-                      Text(record.tags)
-                        .fontSize(11)
-                        .fontColor($r('app.color.color_success'))
-                        .maxLines(1)
+                Row() {
+                  Checkbox({ name: 'histItem' + record.id.toString(), group: 'histClear' })
+                    .select(this.isSelected(record.id))
+                    .onChange((selected: boolean) => {
+                      // 程序化同步 select 状态也会回调，与当前状态一致时忽略
+                      if (selected !== this.isSelected(record.id)) {
+                        this.toggleSelect(record.id);
+                      }
+                    })
+                    .margin({ right: 8 })
+                  Column() {
+                    Row() {
+                      Text(record.code)
+                        .fontSize(14)
+                        .fontWeight(FontWeight.Medium)
+                        .fontColor($r('app.color.color_text_primary'))
+                        .maxLines(2)
                         .textOverflow({ overflow: TextOverflow.Ellipsis })
+                        .layoutWeight(1)
+                      Text(record.type)
+                        .fontSize(11)
+                        .fontColor($r('app.color.color_primary'))
                         .margin({ left: 8 })
                     }
+                    .width('100%')
+
+                    Row() {
+                      Text(this.formatTime(record.timestamp))
+                        .fontSize(11)
+                        .fontColor($r('app.color.color_text_hint'))
+                        .layoutWeight(1)
+                      if (record.tags.length > 0) {
+                        Text(record.tags)
+                          .fontSize(11)
+                          .fontColor($r('app.color.color_success'))
+                          .maxLines(1)
+                          .textOverflow({ overflow: TextOverflow.Ellipsis })
+                          .margin({ left: 8 })
+                      }
+                    }
+                    .width('100%')
+                    .margin({ top: 4 })
                   }
-                  .width('100%')
-                  .margin({ top: 4 })
+                  .alignItems(HorizontalAlign.Start)
+                  .layoutWeight(1)
                 }
-                .alignItems(HorizontalAlign.Start)
                 .width('100%')
                 .padding(12)
                 .borderRadius(12)

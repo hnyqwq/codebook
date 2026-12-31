@@ -94,6 +94,13 @@
     { "name": "hist_detail", "value": "Record detail" },
     { "name": "hist_time", "value": "Time" },
     { "name": "hist_type", "value": "Type" },
+    { "name": "hist_clear", "value": "Clear" },
+    { "name": "hist_select_all", "value": "Select all" },
+    { "name": "hist_clear_selected", "value": "Clear selected" },
+    { "name": "hist_cancel", "value": "Cancel" },
+    { "name": "hist_cleared", "value": "Cleared %d records" },
+    { "name": "hist_clear_confirm_title", "value": "Clear records" },
+    { "name": "hist_clear_confirm", "value": "Selected records will be deleted. This cannot be undone." },
 
     { "name": "doc_title", "value": "Document scan" },
     { "name": "doc_local_title", "value": "Scanned documents" },

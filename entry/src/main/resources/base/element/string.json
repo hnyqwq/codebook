@@ -94,6 +94,13 @@
     { "name": "hist_detail", "value": "记录详情" },
     { "name": "hist_time", "value": "时间" },
     { "name": "hist_type", "value": "类型" },
+    { "name": "hist_clear", "value": "清除" },
+    { "name": "hist_select_all", "value": "全选" },
+    { "name": "hist_clear_selected", "value": "清除所选" },
+    { "name": "hist_cancel", "value": "取消" },
+    { "name": "hist_cleared", "value": "已清除 %d 条记录" },
+    { "name": "hist_clear_confirm_title", "value": "清除记录" },
+    { "name": "hist_clear_confirm", "value": "将删除所选记录，此操作不可恢复" },
 
     { "name": "doc_title", "value": "文档扫描" },
     { "name": "doc_local_title", "value": "扫描件" },
