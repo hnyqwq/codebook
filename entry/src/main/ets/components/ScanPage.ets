@@ -118,6 +118,10 @@ export struct ScanPage {
         this.startCamera();
       }
     } else {
+      // 切到其它页：连续模式下进入暂停态，回本页需点"恢复扫描"继续
+      if (this.modeContinuous && this.permissionGranted) {
+        this.scanPaused = true;
+      }
       this.stopCamera().catch(() => {
       });
     }
@@ -417,6 +421,12 @@ export struct ScanPage {
       this.pendingItems = [];
       this.importedCount = records.length;
       this.scanStatus = '';
+      // 入库完成自动暂停：玻璃模糊盖住相机画面，需点"恢复扫描"继续
+      if (this.modeContinuous && this.permissionGranted) {
+        this.scanPaused = true;
+        this.stopCamera().catch(() => {
+        });
+      }
     } catch (err) {
       this.scanStatus = 'DB error';
     } finally {
