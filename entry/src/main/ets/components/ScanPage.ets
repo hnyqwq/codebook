@@ -28,6 +28,7 @@ export struct ScanPage {
   @State surfaceOn: boolean = true;
   @State importing: boolean = false;
   @State customScanActive: boolean = false;
+  @State singleCustomPending: boolean = false;
   @State previewWidthVp: number = Constants.CAMERA_WIDTH_VP;
   @State pickerController: PickerController = new PickerController();
   private pickerOptions: PickerOptions = new PickerOptions();
@@ -135,8 +136,13 @@ export struct ScanPage {
       }
       this.permissionGranted = granted;
       this.permissionAsked = true;
-      if (granted && !this.cameraStarted) {
+      if (granted && this.modeContinuous) {
         this.startCamera();
+      } else if (granted && this.singleCustomPending) {
+        // 单次模式：授权后直接进入自定义扫码，无需二次点击
+        this.singleCustomPending = false;
+        this.customScanActive = true;
+        this.surfaceOn = true;
       }
     } catch (err) {
       this.permissionGranted = false;
@@ -369,6 +375,8 @@ export struct ScanPage {
   /** 单次模式选项二：挂载自定义相机控件（customScan） */
   private startCustomSingleScan(): void {
     if (!this.permissionAsked) {
+      // 未申请过权限：先申请，授权后在 requestPermission 中直接续起，无需二次点击
+      this.singleCustomPending = true;
       this.requestPermission();
       return;
     }
@@ -423,6 +431,34 @@ export struct ScanPage {
    *  这里不再加 TITLE_BAR_CLEARANCE_VP，避免顶部出现双份留白 */
   private topClearance(): Length {
     return px2vp(this.topRectPx);
+  }
+
+  /** 单次模式的两个扫码入口：安全扫码（免相机权限）+ 自定义控件扫码，直接摆进预览区 */
+  @Builder
+  singleOptions() {
+    Column() {
+      Button(this.getString($r('app.string.scan_single_safe')))
+        .width('80%')
+        .fontSize(15)
+        .height(40)
+        .margin({ bottom: 12 })
+        .backgroundColor($r('app.color.color_primary'))
+        .fontColor('#FFFFFF')
+        .onClick(() => {
+          this.startSafeScan();
+        })
+      Button(this.getString($r('app.string.scan_single_custom')))
+        .width('80%')
+        .fontSize(15)
+        .height(40)
+        .backgroundColor($r('app.color.color_tag_bg'))
+        .fontColor($r('app.color.color_primary'))
+        .onClick(() => {
+          this.startCustomSingleScan();
+        })
+    }
+    .width('100%')
+    .justifyContent(FlexAlign.Center)
   }
 
   build() {
@@ -486,30 +522,8 @@ export struct ScanPage {
       Stack({ alignContent: Alignment.Center }) {
         if (this.permissionGranted) {
           if (!this.modeContinuous && !this.customScanActive) {
-            // 单次模式：两种扫码方式，上下排列
-            Column() {
-              Button(this.getString($r('app.string.scan_single_safe')))
-                .width('80%')
-                .fontSize(15)
-                .height(40)
-                .margin({ bottom: 12 })
-                .backgroundColor($r('app.color.color_primary'))
-                .fontColor('#FFFFFF')
-                .onClick(() => {
-                  this.startSafeScan();
-                })
-              Button(this.getString($r('app.string.scan_single_custom')))
-                .width('80%')
-                .fontSize(15)
-                .height(40)
-                .backgroundColor($r('app.color.color_tag_bg'))
-                .fontColor($r('app.color.color_primary'))
-                .onClick(() => {
-                  this.startCustomSingleScan();
-                })
-            }
-            .width('100%')
-            .justifyContent(FlexAlign.Center)
+            // 单次模式：两个扫码入口直接展示，点自定义入口即开扫
+            this.singleOptions()
           } else if (this.surfaceOn) {
             XComponent({
               id: 'scanCamera',
@@ -537,53 +551,62 @@ export struct ScanPage {
                 .fontColor('#FFFFFF')
             }
           } else {
-            // 自定义单次扫码待重启：黑屏占位，点击重新挂载 surface 再次扫码
-            Column() {
-              Button(this.getString($r('app.string.scan_start_gate')))
-                .fontSize(15)
-                .height(40)
-                .padding({ left: 28, right: 28 })
-                .backgroundColor('#FFFFFF')
-                .fontColor('#000000')
-                .onClick(() => {
-                  this.customScanActive = true;
-                  this.surfaceOn = true;
-                })
-            }
-            .width('100%')
-            .justifyContent(FlexAlign.Center)
+            // 自定义单次结束后回到选项视图，可直接再次开扫
+            this.singleOptions()
           }
         } else {
           Column() {
-            SymbolGlyph($r('sys.symbol.qrcode'))
-              .fontSize(48)
-              .fontColor(['#FFFFFF'])
-              .opacity(0.6)
-              .margin({ bottom: 16 })
-            if (!this.permissionAsked) {
-              Button(this.getString($r('app.string.scan_start_gate')))
-                .fontSize(15)
-                .height(40)
-                .padding({ left: 28, right: 28 })
-                .backgroundColor('#FFFFFF')
-                .fontColor('#000000')
-                .onClick(() => {
-                  this.requestPermission();
-                })
-            } else {
-              Text(this.getString($r('app.string.perm_granting')))
-                .fontSize(13)
-                .fontColor('#FFFFFF')
-              if (!this.permissionGranted) {
+            if (!this.modeContinuous) {
+              // 单次：未授权也直接展示两个入口（安全扫码无需相机权限），
+              // 点自定义入口申请权限，授权后自动续起
+              this.singleOptions()
+              if (this.permissionAsked && !this.permissionGranted) {
+                Text(this.getString($r('app.string.perm_denied')))
+                  .fontSize(12)
+                  .fontColor('#FFFFFF')
+                  .opacity(0.8)
+                  .margin({ top: 12 })
                 Button(this.getString($r('app.string.perm_retry')))
                   .fontSize(13)
                   .height(36)
-                  .margin({ top: 12 })
+                  .margin({ top: 8 })
                   .backgroundColor('#FFFFFF')
                   .fontColor('#000000')
                   .onClick(() => {
                     this.requestPermission();
                   })
+              }
+            } else {
+              SymbolGlyph($r('sys.symbol.qrcode'))
+                .fontSize(48)
+                .fontColor(['#FFFFFF'])
+                .opacity(0.6)
+                .margin({ bottom: 16 })
+              if (!this.permissionAsked) {
+                Button(this.getString($r('app.string.scan_start_gate')))
+                  .fontSize(15)
+                  .height(40)
+                  .padding({ left: 28, right: 28 })
+                  .backgroundColor('#FFFFFF')
+                  .fontColor('#000000')
+                  .onClick(() => {
+                    this.requestPermission();
+                  })
+              } else {
+                Text(this.getString($r('app.string.perm_granting')))
+                  .fontSize(13)
+                  .fontColor('#FFFFFF')
+                if (!this.permissionGranted) {
+                  Button(this.getString($r('app.string.perm_retry')))
+                    .fontSize(13)
+                    .height(36)
+                    .margin({ top: 12 })
+                    .backgroundColor('#FFFFFF')
+                    .fontColor('#000000')
+                    .onClick(() => {
+                      this.requestPermission();
+                    })
+                }
               }
             }
           }
