@@ -62,7 +62,6 @@
     { "name": "perm_granting", "value": "Requesting camera permission…" },
     { "name": "perm_denied", "value": "Camera permission denied, please enable it in system settings" },
     { "name": "scan_saved_toast", "value": "Saved to history" },
-    { "name": "scan_dup_skipped", "value": "Already in history, not added again" },
     { "name": "scan_mode_single", "value": "Single scan" },
     { "name": "scan_mode_continuous", "value": "Continuous scan" },
     { "name": "scan_stopped", "value": "One code captured, camera paused" },

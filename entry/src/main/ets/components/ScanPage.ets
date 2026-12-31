@@ -406,28 +406,17 @@ export struct ScanPage {
     }
     this.importing = true;
     try {
-      // 不按次数累加：库里已存在的同码直接跳过，快速连扫不会产生重复记录（定向查询，避免整表加载）
-      const pendingCodes: string[] = [];
-      for (let i = 0; i < this.pendingItems.length; i++) {
-        pendingCodes.push(this.pendingItems[i].code);
-      }
-      const existingSet: Set<string> = await CodeDatabase.getExistingCodes(pendingCodes);
+      // 每次入库把待入库条目原样写入历史（同码再次入库各自成条，不做跳过）；
+      // deduper 不重置：刚入库的码在一个间隔窗口内不会立刻回到待入库列表，避免列表闪动
       const records: CodeRecord[] = [];
       for (let i = 0; i < this.pendingItems.length; i++) {
         const item = this.pendingItems[i];
-        if (!existingSet.has(item.code)) {
-          records.push(new CodeRecord(item.code, item.type, '', Date.now(), ''));
-        }
+        records.push(new CodeRecord(item.code, item.type, '', Date.now(), ''));
       }
-      if (records.length > 0) {
-        await CodeDatabase.insertCodes(records);
-        this.scanStatus = '';
-      } else {
-        this.scanStatus = this.getString($r('app.string.scan_dup_skipped'));
-      }
+      await CodeDatabase.insertCodes(records);
       this.pendingItems = [];
-      this.deduper.reset();
       this.importedCount = records.length;
+      this.scanStatus = '';
     } catch (err) {
       this.scanStatus = 'DB error';
     } finally {
@@ -793,13 +782,11 @@ export struct ScanPage {
       .padding({
         left: 0,
         right: 0,
-        top: 55,
+        top: 110,
         bottom: Constants.TAB_BAR_CLEARANCE_VP
       })
     }
     .scrollBar(BarState.Off)
-    .clip(false)
-    .edgeEffect(EdgeEffect.Spring)
     .width('100%')
     .height('100%')
   }

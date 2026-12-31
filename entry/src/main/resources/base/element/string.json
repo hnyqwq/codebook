@@ -62,7 +62,6 @@
     { "name": "perm_granting", "value": "正在申请相机权限…" },
     { "name": "perm_denied", "value": "相机权限被拒绝，请到系统设置中手动开启" },
     { "name": "scan_saved_toast", "value": "条目已入历史" },
-    { "name": "scan_dup_skipped", "value": "码已存在历史中，未重复入库" },
     { "name": "scan_mode_single", "value": "单次扫码" },
     { "name": "scan_mode_continuous", "value": "连续扫码" },
     { "name": "scan_stopped", "value": "已识别一个码，相机已暂停" },

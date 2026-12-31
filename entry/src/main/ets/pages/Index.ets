@@ -197,6 +197,7 @@ struct Index {
           contentStyle: {
             titleStyle: { mainTitleColor: $r('app.color.color_text_primary') },
             menuStyle: {
+              backgroundColor: '#FFFFFF',
               iconColor: $r('app.color.color_primary')
             }
           }
@@ -210,11 +211,12 @@ struct Index {
     .ignoreLayoutSafeArea([LayoutSafeAreaType.SYSTEM], [LayoutSafeAreaEdge.TOP, LayoutSafeAreaEdge.BOTTOM])
     .width('100%')
     .height('100%')
+    .backgroundColor($r('app.color.color_bg'))
     .bindSheet($$this.showSettings, this.settingsSheetBuilder(), {
       preferType: SheetType.BOTTOM,
       height: SheetSize.FIT_CONTENT,
       showClose: true,
-      backgroundColor: $r('app.color.color_card'),
+      backgroundColor: $r('app.color.color_bg'),
       onWillDisappear: () => {
         this.showSettings = false;
       }
