@@ -148,11 +148,18 @@ export struct SettingsPanel {
       })
       .width('100%')
 
-      Text(this.getString($r('app.string.setting_retention')))
-        .fontSize(14)
-        .fontColor($r('app.color.color_text_primary'))
-        .width('100%')
-        .margin({ top: 12, bottom: 6 })
+      // 历史保留时长：标签 + 右侧码图缓存说明小字
+      Row() {
+        Text(this.getString($r('app.string.setting_retention')))
+          .fontSize(14)
+          .fontColor($r('app.color.color_text_primary'))
+          .layoutWeight(1)
+        Text(this.getString($r('app.string.setting_retention_hint')))
+          .fontSize(11)
+          .fontColor($r('app.color.color_text_hint'))
+      }
+      .width('100%')
+      .margin({ top: 12, bottom: 6 })
       CapsuleSegmentButtonV2({
         items: this.retentionItems,
         selectedIndex: this.retentionIndex(this.retentionDays),
@@ -174,7 +181,7 @@ export struct SettingsPanel {
       // 邀请测试：跳转 AppGallery 邀请页
       Row() {
         Column() {
-          SymbolGlyph($r('sys.symbol.paperplane'))
+          SymbolGlyph($r('sys.symbol.person'))
             .fontSize(22)
             .fontColor([$r('app.color.color_primary')])
         }

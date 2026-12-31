@@ -114,6 +114,34 @@ export class CodeDatabase {
     return list;
   }
 
+  /** 定向查询已存在的码：入库前去重用，避免整表加载 */
+  static async getExistingCodes(codes: string[]): Promise<Set<string>> {
+    const result: Set<string> = new Set<string>();
+    if (codes.length === 0) {
+      return result;
+    }
+    const store = CodeDatabase.getStore();
+    const predicates = new relationalStore.RdbPredicates('codes');
+    // 本 SDK 的 RdbPredicates 无 inString，用 or().equalTo 组合实现 IN 语义
+    for (let i = 0; i < codes.length; i++) {
+      if (i > 0) {
+        predicates.or();
+      }
+      predicates.equalTo('code', codes[i]);
+    }
+    const resultSet = await store.query(predicates, ['code']);
+    try {
+      while (resultSet.goToNextRow()) {
+        if (!resultSet.isColumnNull(resultSet.getColumnIndex('code'))) {
+          result.add(resultSet.getString(resultSet.getColumnIndex('code')));
+        }
+      }
+    } finally {
+      resultSet.close();
+    }
+    return result;
+  }
+
   static async searchCodes(keyword: string): Promise<CodeRecord[]> {
     const store = CodeDatabase.getStore();
     const predicates = new relationalStore.RdbPredicates('codes');

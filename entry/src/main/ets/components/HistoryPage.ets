@@ -350,8 +350,6 @@ export struct HistoryPage {
                         .fontSize(14)
                         .fontWeight(FontWeight.Medium)
                         .fontColor($r('app.color.color_text_primary'))
-                        .maxLines(2)
-                        .textOverflow({ overflow: TextOverflow.Ellipsis })
                         .layoutWeight(1)
                       Text(record.type)
                         .fontSize(11)
@@ -369,8 +367,6 @@ export struct HistoryPage {
                         Text(record.tags)
                           .fontSize(11)
                           .fontColor($r('app.color.color_success'))
-                          .maxLines(1)
-                          .textOverflow({ overflow: TextOverflow.Ellipsis })
                           .margin({ left: 8 })
                       }
                     }

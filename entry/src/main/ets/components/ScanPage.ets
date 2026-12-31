@@ -28,7 +28,9 @@ export struct ScanPage {
   @State surfaceOn: boolean = true;
   @State importing: boolean = false;
   @State customScanActive: boolean = false;
+  @State scanPaused: boolean = false;
   @State singleCustomPending: boolean = false;
+  private zoomBase: number = 1;
   @State previewWidthVp: number = Constants.CAMERA_WIDTH_VP;
   @State pickerController: PickerController = new PickerController();
   private pickerOptions: PickerOptions = new PickerOptions();
@@ -47,7 +49,6 @@ export struct ScanPage {
 
   @StorageLink('currentTabIndex') @Watch('onTabChanged') currentTabIndex: number = 0;
   @StorageProp('appEvent') @Watch('onAppEvent') appEvent: number = 0;
-  @StorageProp('topRectHeightPx') topRectPx: number = 0;
 
   private scanCallback: AsyncCallback<Array<scanBarcode.ScanResult>> =
     (err: BusinessError, data: Array<scanBarcode.ScanResult>) => {
@@ -103,7 +104,7 @@ export struct ScanPage {
     if (event === 1) {
       this.stopCamera().catch(() => {
       });
-    } else if (this.currentTabIndex === 0 && this.permissionGranted && !this.cameraStarted
+    } else if (this.currentTabIndex === 0 && this.permissionGranted && !this.cameraStarted && !this.scanPaused
       && (this.modeContinuous || this.customScanActive)) {
       this.startCamera();
     }
@@ -112,7 +113,8 @@ export struct ScanPage {
   onTabChanged(index: number): void {
     // 页面隐藏时停止相机，回来自动恢复
     if (index === 0) {
-      if (this.permissionGranted && !this.cameraStarted && (this.modeContinuous || this.customScanActive)) {
+      if (this.permissionGranted && !this.cameraStarted && !this.scanPaused
+        && (this.modeContinuous || this.customScanActive)) {
         this.startCamera();
       }
     } else {
@@ -172,7 +174,7 @@ export struct ScanPage {
     this.cameraRetryTimer = setTimeout(() => {
       this.cameraRetryTimer = -1;
       if (this.currentTabIndex === 0 && this.permissionGranted && !this.cameraStarted && !this.stopped
-        && (this.modeContinuous || this.customScanActive)) {
+        && !this.scanPaused && (this.modeContinuous || this.customScanActive)) {
         this.startCamera();
       }
     }, 2000);
@@ -261,7 +263,7 @@ export struct ScanPage {
       this.mergePending(value, ScanPage.typeToString(result.scanType));
     }
     if (freshCount > 0) {
-      // 扫码回调只负责"识别"，数量累加由用户点"确认入库"触发
+      // 扫码回调只负责"识别"，同码由 mergePending 去重（不累计次数），入库由用户点"确认入库"触发
       Feedback.onScanResult();
       this.importedCount = 0;
       this.pendingItems = this.pendingItems.slice();
@@ -269,17 +271,13 @@ export struct ScanPage {
   }
 
   private mergePending(code: string, type: string): void {
-    let found = false;
+    // 不按次数累加：同码已在待入库列表时直接忽略，快速连扫不会涨数
     for (let i = 0; i < this.pendingItems.length; i++) {
       if (this.pendingItems[i].code === code) {
-        this.pendingItems[i].count++;
-        found = true;
-        break;
+        return;
       }
     }
-    if (!found) {
-      this.pendingItems.push(new PendingCode(code, type));
-    }
+    this.pendingItems.push(new PendingCode(code, type));
   }
 
   private static typeToString(scanType: number): string {
@@ -388,22 +386,48 @@ export struct ScanPage {
     this.showAlbumPicker = !this.showAlbumPicker;
   }
 
+  /** 连续扫码暂停/恢复：暂停停流，恢复重新起流（仅本页可见且已授权时生效） */
+  private togglePauseScan(): void {
+    if (this.scanPaused) {
+      this.scanPaused = false;
+      if (this.currentTabIndex === 0 && this.permissionGranted) {
+        this.startCamera();
+      }
+    } else {
+      this.scanPaused = true;
+      this.stopCamera().catch(() => {
+      });
+    }
+  }
+
   private async confirmImport(): Promise<void> {
     if (this.importing || this.pendingItems.length === 0) {
       return;
     }
     this.importing = true;
-    const records: CodeRecord[] = [];
-    for (let i = 0; i < this.pendingItems.length; i++) {
-      const item = this.pendingItems[i];
-      records.push(new CodeRecord(item.code, item.type, '', Date.now(), ''));
-    }
     try {
-      await CodeDatabase.insertCodes(records);
+      // 不按次数累加：库里已存在的同码直接跳过，快速连扫不会产生重复记录（定向查询，避免整表加载）
+      const pendingCodes: string[] = [];
+      for (let i = 0; i < this.pendingItems.length; i++) {
+        pendingCodes.push(this.pendingItems[i].code);
+      }
+      const existingSet: Set<string> = await CodeDatabase.getExistingCodes(pendingCodes);
+      const records: CodeRecord[] = [];
+      for (let i = 0; i < this.pendingItems.length; i++) {
+        const item = this.pendingItems[i];
+        if (!existingSet.has(item.code)) {
+          records.push(new CodeRecord(item.code, item.type, '', Date.now(), ''));
+        }
+      }
+      if (records.length > 0) {
+        await CodeDatabase.insertCodes(records);
+        this.scanStatus = '';
+      } else {
+        this.scanStatus = this.getString($r('app.string.scan_dup_skipped'));
+      }
       this.pendingItems = [];
       this.deduper.reset();
       this.importedCount = records.length;
-      this.scanStatus = '';
     } catch (err) {
       this.scanStatus = 'DB error';
     } finally {
@@ -427,10 +451,9 @@ export struct ScanPage {
     return context.resourceManager.getStringSync(res, value);
   }
 
-  /** 顶部安全边距：状态栏实际高度（px→vp）。Scroll 的 padding 会与标题栏预留叠加，
-   *  这里不再加 TITLE_BAR_CLEARANCE_VP，避免顶部出现双份留白 */
+  /** 顶部避让：固定 54vp，加在滚动内容 Column 的 padding.top（参考 hny 滚动页写法，随内容滚动） */
   private topClearance(): Length {
-    return px2vp(this.topRectPx);
+    return 54;
   }
 
   /** 单次模式的两个扫码入口：安全扫码（免相机权限）+ 自定义控件扫码，直接摆进预览区 */
@@ -536,7 +559,7 @@ export struct ScanPage {
               controller: this.xComponentController
             })
               .onLoad(() => {
-                if (this.permissionGranted && !this.cameraStarted) {
+                if (this.permissionGranted && !this.cameraStarted && !this.scanPaused) {
                   this.startCamera();
                 }
               })
@@ -548,6 +571,32 @@ export struct ScanPage {
                 // 实测组件宽度（vp），保证 ViewControl 与 XComponent 尺寸一致
                 this.previewWidthVp = Number(newArea.width);
               })
+              .gesture(
+                PinchGesture({ fingers: 2 })
+                  .onActionStart((_event: GestureEvent) => {
+                    // 仅在捏合开始时捕获基准倍率：event.scale 是相对起点的累计比值，
+                    // 更新过程中不能反复乘上会变化的基值，否则倍率复合失控
+                    if (this.cameraStarted) {
+                      try {
+                        this.zoomBase = customScan.getZoom();
+                      } catch (e) {
+                        this.zoomBase = 1;
+                      }
+                    }
+                  })
+                  .onActionUpdate((event: GestureEvent) => {
+                    if (!this.cameraStarted) {
+                      return;
+                    }
+                    // 双指缩放：目标 = 起始倍率 × 累计比值，1~10 倍，精度两位小数
+                    const target = Math.min(10, Math.max(1, Number((this.zoomBase * event.scale).toFixed(2))));
+                    try {
+                      customScan.setZoom(target);
+                    } catch (e) {
+                      // 相机已停止等场景忽略
+                    }
+                  })
+              )
               .width('100%')
               .height(Constants.CAMERA_HEIGHT_VP)
             if (!this.cameraReady) {
@@ -637,6 +686,18 @@ export struct ScanPage {
           .fontWeight(FontWeight.Bold)
           .fontColor($r('app.color.color_text_primary'))
           .layoutWeight(1)
+        if (this.modeContinuous && this.permissionGranted) {
+          Button(this.getString(this.scanPaused ? $r('app.string.scan_resume') : $r('app.string.scan_pause')))
+            .fontSize(13)
+            .height(32)
+            .backgroundColor($r('app.color.color_tag_bg'))
+            .fontColor($r('app.color.color_primary'))
+            .borderRadius(16)
+            .margin({ right: 8 })
+            .onClick(() => {
+              this.togglePauseScan();
+            })
+        }
         Button(this.getString($r('app.string.scan_import')))
           .fontSize(13)
           .height(32)
@@ -689,8 +750,6 @@ export struct ScanPage {
                 Text(item.code)
                   .fontSize(14)
                   .fontColor($r('app.color.color_text_primary'))
-                  .maxLines(2)
-                  .textOverflow({ overflow: TextOverflow.Ellipsis })
                 Text(item.type)
                   .fontSize(11)
                   .fontColor($r('app.color.color_text_hint'))
@@ -699,10 +758,6 @@ export struct ScanPage {
               .alignItems(HorizontalAlign.Start)
               .layoutWeight(1)
 
-              Text('x' + item.count.toString())
-                .fontSize(14)
-                .fontWeight(FontWeight.Bold)
-                .fontColor($r('app.color.color_primary'))
               Text('✕')
                 .fontSize(14)
                 .fontColor($r('app.color.color_text_hint'))
@@ -723,11 +778,17 @@ export struct ScanPage {
       }
       }
       .width('100%')
-      .padding({ left: 0, right: 0, bottom: Constants.TAB_BAR_CLEARANCE_VP })
+      .padding({
+        left: 0,
+        right: 0,
+        top: this.topClearance(),
+        bottom: Constants.TAB_BAR_CLEARANCE_VP
+      })
     }
     .scrollBar(BarState.Off)
+    .clip(false)
+    .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
     .width('100%')
     .height('100%')
-    .padding({ top: this.topClearance() })
   }
 }
