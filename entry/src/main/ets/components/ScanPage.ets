@@ -451,11 +451,6 @@ export struct ScanPage {
     return context.resourceManager.getStringSync(res, value);
   }
 
-  /** 顶部避让：固定 54vp，加在滚动内容 Column 的 padding.top（参考 hny 滚动页写法，随内容滚动） */
-  private topClearance(): Length {
-    return 54;
-  }
-
   /** 单次模式的两个扫码入口：安全扫码（免相机权限）+ 自定义控件扫码，直接摆进预览区 */
   @Builder
   singleOptions() {
@@ -781,13 +776,13 @@ export struct ScanPage {
       .padding({
         left: 0,
         right: 0,
-        top: this.topClearance(),
+        top: 110,
         bottom: Constants.TAB_BAR_CLEARANCE_VP
       })
     }
     .scrollBar(BarState.Off)
     .clip(false)
-    .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
+    .edgeEffect(EdgeEffect.Spring)
     .width('100%')
     .height('100%')
   }

@@ -173,8 +173,8 @@ struct Index {
       },
       style: {
         scrollEffectOpts: {
-          // 标题栏不加白色磨砂底：滚动时保持透明，不做渐变模糊联动
-          enableScrollEffect: false,
+          // 参考项目同款：内容滚入标题栏区域时出现渐变模糊垫底
+          enableScrollEffect: true,
           scrollEffectType: ScrollEffectType.GRADIENT_BLUR,
           blurEffectiveStartOffset: LengthMetrics.vp(0),
           blurEffectiveEndOffset: LengthMetrics.vp(56),
@@ -186,8 +186,7 @@ struct Index {
           contentStyle: {
             titleStyle: { mainTitleColor: $r('app.color.color_text_primary') },
             menuStyle: {
-              backgroundColor: $r('app.color.color_primary'),
-              iconColor: '#FFFFFF'
+              iconColor: $r('app.color.color_primary')
             }
           }
         },
@@ -198,8 +197,7 @@ struct Index {
           contentStyle: {
             titleStyle: { mainTitleColor: $r('app.color.color_text_primary') },
             menuStyle: {
-              backgroundColor: $r('app.color.color_primary'),
-              iconColor: '#FFFFFF'
+              iconColor: $r('app.color.color_primary')
             }
           }
         }
