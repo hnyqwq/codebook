@@ -64,6 +64,34 @@ export struct SettingsPanel {
     return context.resourceManager.getStringSync(res.id);
   }
 
+  private showToast(res: Resource): void {
+    const context = AppStorage.get<common.UIAbilityContext>('context');
+    if (context === undefined) {
+      return;
+    }
+    try {
+      const text = context.resourceManager.getStringSync(res.id);
+      this.getUIContext().getPromptAction().showToast({ message: text });
+    } catch (err) {
+      // ignore
+    }
+  }
+
+  /** 用系统默认浏览器打开链接，失败时提示 */
+  private openInBrowser(url: string): void {
+    const context = AppStorage.get<common.UIAbilityContext>('context');
+    if (context === undefined) {
+      return;
+    }
+    try {
+      context.openLink(url).catch(() => {
+        this.showToast($r('app.string.settings_coming_soon'));
+      });
+    } catch (err) {
+      this.showToast($r('app.string.settings_coming_soon'));
+    }
+  }
+
   build() {
     Column() {
       Text(this.getString($r('app.string.settings')))
@@ -140,6 +168,93 @@ export struct SettingsPanel {
         }
       })
       .width('100%')
+
+      // ===== 下方入口区：三条带底色的横向长条入口（图标统一 24x24 槽位，文字对齐） =====
+
+      // 邀请测试：跳转 AppGallery 邀请页
+      Row() {
+        Column() {
+          SymbolGlyph($r('sys.symbol.paperplane'))
+            .fontSize(22)
+            .fontColor([$r('app.color.color_primary')])
+        }
+        .width(24)
+        .height(24)
+        .justifyContent(FlexAlign.Center)
+        .alignItems(HorizontalAlign.Center)
+        .margin({ right: 10 })
+        Text(this.getString($r('app.string.settings_join_test')))
+          .fontSize(14)
+          .fontColor($r('app.color.color_text_primary'))
+          .layoutWeight(1)
+        SymbolGlyph($r('sys.symbol.chevron_right'))
+          .fontSize(14)
+          .fontColor([$r('app.color.color_text_hint')])
+      }
+      .width('100%')
+      .height(44)
+      .padding({ left: 12, right: 12 })
+      .borderRadius(12)
+      .backgroundColor($r('app.color.color_tag_bg'))
+      .margin({ top: 12 })
+      .onClick(() => {
+        this.openInBrowser('https://appgallery.huawei.com/apptest/4XQD8HehxVD');
+      })
+
+      // hnyqwq 应用下载中心：logo 为网络图片（需 INTERNET 权限），点击打开下载页
+      Row() {
+        Image('https://app.hnyqwq.cn/png/CIcon.png')
+          .width(24)
+          .height(24)
+          .borderRadius(6)
+          .margin({ right: 10 })
+        Text(this.getString($r('app.string.settings_download_center')))
+          .fontSize(14)
+          .fontColor($r('app.color.color_text_primary'))
+          .layoutWeight(1)
+        SymbolGlyph($r('sys.symbol.chevron_right'))
+          .fontSize(14)
+          .fontColor([$r('app.color.color_text_hint')])
+      }
+      .width('100%')
+      .height(44)
+      .padding({ left: 12, right: 12 })
+      .borderRadius(12)
+      .backgroundColor($r('app.color.color_tag_bg'))
+      .margin({ top: 8 })
+      .onClick(() => {
+        this.openInBrowser('https://download.hnyqwq.cn/');
+      })
+
+      // 隐私协议：跳转 AppGallery 协议页
+      Row() {
+        Column() {
+          SymbolGlyph($r('sys.symbol.doc_text'))
+            .fontSize(22)
+            .fontColor([$r('app.color.color_primary')])
+        }
+        .width(24)
+        .height(24)
+        .justifyContent(FlexAlign.Center)
+        .alignItems(HorizontalAlign.Center)
+        .margin({ right: 10 })
+        Text(this.getString($r('app.string.settings_privacy')))
+          .fontSize(14)
+          .fontColor($r('app.color.color_text_primary'))
+          .layoutWeight(1)
+        SymbolGlyph($r('sys.symbol.chevron_right'))
+          .fontSize(14)
+          .fontColor([$r('app.color.color_text_hint')])
+      }
+      .width('100%')
+      .height(44)
+      .padding({ left: 12, right: 12 })
+      .borderRadius(12)
+      .backgroundColor($r('app.color.color_tag_bg'))
+      .margin({ top: 8 })
+      .onClick(() => {
+        this.openInBrowser('https://agreement-drcn.hispace.dbankcloud.cn/index.html?lang=zh&agreementId=2117513347342590400');
+      })
     }
     .width('100%')
     .padding(16)

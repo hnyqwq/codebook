@@ -22,6 +22,11 @@
     { "name": "size_m", "value": "Medium (360)" },
     { "name": "size_l", "value": "Large (480)" },
 
+    { "name": "settings_join_test", "value": "Join the Invited Beta" },
+    { "name": "settings_download_center", "value": "hnyqwq Download Center" },
+    { "name": "settings_privacy", "value": "Privacy Policy" },
+    { "name": "settings_coming_soon", "value": "Coming soon" },
+
     { "name": "scan_single", "value": "Single" },
     { "name": "scan_continuous", "value": "Continuous" },
     { "name": "scan_album", "value": "Album" },

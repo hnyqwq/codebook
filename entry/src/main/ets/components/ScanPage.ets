@@ -437,6 +437,11 @@ export struct ScanPage {
   @Builder
   singleOptions() {
     Column() {
+      SymbolGlyph($r('sys.symbol.qrcode'))
+        .fontSize(48)
+        .fontColor(['#FFFFFF'])
+        .opacity(0.6)
+        .margin({ bottom: 16 })
       Button(this.getString($r('app.string.scan_single_safe')))
         .width('80%')
         .fontSize(15)

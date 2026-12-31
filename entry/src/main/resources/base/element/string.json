@@ -22,6 +22,11 @@
     { "name": "size_m", "value": "中 (360)" },
     { "name": "size_l", "value": "大 (480)" },
 
+    { "name": "settings_join_test", "value": "加入邀请测试" },
+    { "name": "settings_download_center", "value": "hnyqwq 应用下载中心" },
+    { "name": "settings_privacy", "value": "隐私协议" },
+    { "name": "settings_coming_soon", "value": "功能准备中" },
+
     { "name": "scan_single", "value": "单次" },
     { "name": "scan_continuous", "value": "连续" },
     { "name": "scan_album", "value": "相册" },
