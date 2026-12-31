@@ -22,6 +22,7 @@ export struct ScanPage {
   @State permissionAsked: boolean = false;
   @State pendingItems: PendingCode[] = [];
   @State scanStatus: string = '';
+  @State importedCount: number = 0;
   @State cameraReady: boolean = false;
   @State showAlbumPicker: boolean = false;
   @State surfaceOn: boolean = true;
@@ -256,6 +257,7 @@ export struct ScanPage {
     if (freshCount > 0) {
       // 扫码回调只负责"识别"，数量累加由用户点"确认入库"触发
       Feedback.onScanResult();
+      this.importedCount = 0;
       this.pendingItems = this.pendingItems.slice();
     }
   }
@@ -330,6 +332,7 @@ export struct ScanPage {
           }
         }
         this.pendingItems = this.pendingItems.slice();
+        this.importedCount = 0;
         Feedback.onScanResult();
       } else {
         this.scanStatus = this.getString($r('app.string.album_no_result'));
@@ -352,6 +355,7 @@ export struct ScanPage {
         if (value !== undefined && value !== null && value.length > 0) {
           this.mergePending(value, ScanPage.typeToString(result.scanType));
           this.pendingItems = this.pendingItems.slice();
+          this.importedCount = 0;
           Feedback.onScanResult();
         } else {
           this.scanStatus = this.getString($r('app.string.album_no_result'));
@@ -390,7 +394,8 @@ export struct ScanPage {
       await CodeDatabase.insertCodes(records);
       this.pendingItems = [];
       this.deduper.reset();
-      this.scanStatus = this.getString($r('app.string.scan_saved_toast'));
+      this.importedCount = records.length;
+      this.scanStatus = '';
     } catch (err) {
       this.scanStatus = 'DB error';
     } finally {
@@ -404,6 +409,14 @@ export struct ScanPage {
       return '';
     }
     return context.resourceManager.getStringSync(res.id);
+  }
+
+  private getStringFmt(res: Resource, value: number): string {
+    const context = AppStorage.get<common.UIAbilityContext>('context');
+    if (context === undefined) {
+      return '';
+    }
+    return context.resourceManager.getStringSync(res, value);
   }
 
   /** 顶部安全边距：状态栏实际高度（px→vp）。Scroll 的 padding 会与标题栏预留叠加，
@@ -612,10 +625,34 @@ export struct ScanPage {
       .padding({ left: 16, right: 16, top: 12, bottom: 4 })
 
       if (this.pendingItems.length === 0) {
-        Text(this.getString($r('app.string.scan_no_pending')))
-          .fontSize(13)
-          .fontColor($r('app.color.color_text_hint'))
-          .padding(16)
+        if (this.importedCount > 0) {
+          // 入库成功反馈：明确"入到了历史"，并提供一键跳转
+          Row() {
+            Text(this.getStringFmt($r('app.string.scan_imported_count'), this.importedCount))
+              .fontSize(14)
+              .fontColor($r('app.color.color_text_primary'))
+              .layoutWeight(1)
+            Button(this.getString($r('app.string.scan_goto_history')))
+              .fontSize(13)
+              .height(32)
+              .backgroundColor($r('app.color.color_tag_bg'))
+              .fontColor($r('app.color.color_primary'))
+              .borderRadius(16)
+              .onClick(() => {
+                AppStorage.setOrCreate<number>('requestSwitchTab', 2);
+              })
+          }
+          .width('92%')
+          .padding(12)
+          .borderRadius(12)
+          .backgroundColor($r('app.color.color_card'))
+          .margin({ bottom: 12 })
+        } else {
+          Text(this.getString($r('app.string.scan_no_pending')))
+            .fontSize(13)
+            .fontColor($r('app.color.color_text_hint'))
+            .padding(16)
+        }
       } else {
         Column() {
           ForEach(this.pendingItems, (item: PendingCode, index: number) => {

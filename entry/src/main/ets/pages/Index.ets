@@ -28,6 +28,7 @@ struct Index {
   @State tabMaterialType: number = hdsMaterial.MaterialType.ADAPTIVE;
   @State tabMaterialLevel: number = hdsMaterial.MaterialLevel.SMOOTH;
   @State showSettings: boolean = false;
+  @StorageProp('requestSwitchTab') @Watch('onSwitchTabRequest') requestSwitchTab: number = -1;
   private tabsController: HdsTabsController = new HdsTabsController();
   private scrollerScan: Scroller = new Scroller();
   private scrollerGenerate: Scroller = new Scroller();
@@ -58,6 +59,14 @@ struct Index {
       return this.getString($r('app.string.tab_docs'));
     }
     return this.getString($r('app.string.tab_scan'));
+  }
+
+  /** 扫码页等子页面通过 AppStorage 请求切换 Tab（-1 表示无请求） */
+  onSwitchTabRequest(): void {
+    if (this.requestSwitchTab >= 0) {
+      this.tabsController.changeIndex(this.requestSwitchTab);
+      AppStorage.setOrCreate<number>('requestSwitchTab', -1);
+    }
   }
 
   /** Tab 栏符号图标：sys.symbol 必须经 SymbolGlyphModifier 包装才能渲染 */
