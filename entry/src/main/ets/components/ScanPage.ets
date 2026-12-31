@@ -599,6 +599,23 @@ export struct ScanPage {
                 .fontSize(13)
                 .fontColor('#FFFFFF')
             }
+            if (this.scanPaused) {
+              // 暂停中：相机画面整体玻璃模糊 + 提示文案
+              Column() {
+                SymbolGlyph($r('sys.symbol.pause'))
+                  .fontSize(36)
+                  .fontColor(['#FFFFFF'])
+                  .margin({ bottom: 8 })
+                Text(this.getString($r('app.string.scan_pausing')))
+                  .fontSize(15)
+                  .fontColor('#FFFFFF')
+              }
+              .width('100%')
+              .height('100%')
+              .justifyContent(FlexAlign.Center)
+              .backgroundBlurStyle(BlurStyle.Thick)
+              .backgroundColor('#33000000')
+            }
           } else {
             // 自定义单次结束后回到选项视图，可直接再次开扫
             this.singleOptions()
@@ -776,7 +793,7 @@ export struct ScanPage {
       .padding({
         left: 0,
         right: 0,
-        top: 110,
+        top: 55,
         bottom: Constants.TAB_BAR_CLEARANCE_VP
       })
     }

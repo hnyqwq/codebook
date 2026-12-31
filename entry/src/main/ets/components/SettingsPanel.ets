@@ -12,10 +12,16 @@ export struct SettingsPanel {
   @State sound: boolean = true;
   @State qrSize: number = AppSettings.QR_SIZE_M;
   @State retentionDays: number = AppSettings.RETENTION_FOREVER;
+  @State intervalTtl: number = AppSettings.DEDUP_TTL_3S;
   private sizeItems: SegmentButtonV2Items = new SegmentButtonV2Items([
     { text: $r('app.string.size_s') },
     { text: $r('app.string.size_m') },
     { text: $r('app.string.size_l') }
+  ]);
+  private intervalItems: SegmentButtonV2Items = new SegmentButtonV2Items([
+    { text: $r('app.string.interval_1s') },
+    { text: $r('app.string.interval_3s') },
+    { text: $r('app.string.interval_5s') }
   ]);
   private retentionItems: SegmentButtonV2Items = new SegmentButtonV2Items([
     { text: $r('app.string.retention_forever') },
@@ -30,6 +36,17 @@ export struct SettingsPanel {
       return 0;
     }
     if (size === AppSettings.QR_SIZE_L) {
+      return 2;
+    }
+    return 1;
+  }
+
+  /** 扫码间隔值 → 分段按钮下标（1s=0, 3s=1, 5s=2） */
+  private intervalIndex(ttl: number): number {
+    if (ttl === AppSettings.DEDUP_TTL_1S) {
+      return 0;
+    }
+    if (ttl === AppSettings.DEDUP_TTL_5S) {
       return 2;
     }
     return 1;
@@ -54,6 +71,7 @@ export struct SettingsPanel {
     this.sound = AppSettings.getSound();
     this.qrSize = AppSettings.getQrSize();
     this.retentionDays = AppSettings.getRetentionDays();
+    this.intervalTtl = AppSettings.getDedupTtl();
   }
 
   private getString(res: Resource): string {
@@ -129,6 +147,24 @@ export struct SettingsPanel {
       }
       .width('100%')
       .padding({ top: 8, bottom: 8 })
+
+      Text(this.getString($r('app.string.setting_scan_interval')))
+        .fontSize(14)
+        .fontColor($r('app.color.color_text_primary'))
+        .width('100%')
+        .margin({ top: 12, bottom: 6 })
+      CapsuleSegmentButtonV2({
+        items: this.intervalItems,
+        selectedIndex: this.intervalIndex(this.intervalTtl),
+        backgroundSystemMaterial: new uiMaterial.ImmersiveMaterial(),
+        $selectedIndex: (index: number) => {
+          const ttl = index === 0 ? AppSettings.DEDUP_TTL_1S :
+            (index === 2 ? AppSettings.DEDUP_TTL_5S : AppSettings.DEDUP_TTL_3S);
+          this.intervalTtl = ttl;
+          AppSettings.setDedupTtl(ttl);
+        }
+      })
+      .width('100%')
 
       Text(this.getString($r('app.string.setting_qr_size')))
         .fontSize(14)

@@ -1,9 +1,9 @@
 export class Constants {
   static readonly TAG: string = 'CodeBook';
 
-  // 去重参数：位置网格量化尺寸（px）、TTL 窗口（ms）、去重 Map 最大容量
+  // 去重参数：位置网格量化尺寸（px）、去重 Map 最大容量
+  // （TTL 已改为设置面板"连续扫码间隔"可调项，存于 Preferences）
   static readonly DEDUP_GRID_SIZE_PX: number = 50;
-  static readonly DEDUP_TTL_MS: number = 3000;
   static readonly DEDUP_MAX_ENTRIES: number = 200;
 
   // 预览流尺寸（vp），与 XComponent 保持一致

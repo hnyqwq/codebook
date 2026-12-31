@@ -10,6 +10,7 @@ export class AppSettings {
   static readonly KEY_SOUND: string = 'feedback_sound';
   static readonly KEY_QR_SIZE: string = 'default_qr_size';
   static readonly KEY_RETENTION_DAYS: string = 'history_retention_days';
+  static readonly KEY_DEDUP_TTL: string = 'continuous_scan_ttl';
 
   static readonly QR_SIZE_S: number = 240;
   static readonly QR_SIZE_M: number = 360;
@@ -19,6 +20,11 @@ export class AppSettings {
   static readonly RETENTION_DAYS_30: number = 30;
   static readonly RETENTION_DAYS_90: number = 90;
   static readonly RETENTION_FOREVER: number = 0;
+
+  // 连续扫码间隔：同码在 TTL 窗口内不重复放行
+  static readonly DEDUP_TTL_1S: number = 1000;
+  static readonly DEDUP_TTL_3S: number = 3000;
+  static readonly DEDUP_TTL_5S: number = 5000;
 
   private static store: preferences.Preferences | null = null;
 
@@ -98,6 +104,23 @@ export class AppSettings {
       return;
     }
     store.putSync(AppSettings.KEY_RETENTION_DAYS, value);
+    AppSettings.flush(store);
+  }
+
+  static getDedupTtl(): number {
+    const store = AppSettings.getStore();
+    if (store === null) {
+      return AppSettings.DEDUP_TTL_3S;
+    }
+    return store.getSync(AppSettings.KEY_DEDUP_TTL, AppSettings.DEDUP_TTL_3S) as number;
+  }
+
+  static setDedupTtl(value: number): void {
+    const store = AppSettings.getStore();
+    if (store === null) {
+      return;
+    }
+    store.putSync(AppSettings.KEY_DEDUP_TTL, value);
     AppSettings.flush(store);
   }
 
